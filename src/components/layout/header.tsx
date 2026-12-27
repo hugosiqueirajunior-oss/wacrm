@@ -29,6 +29,17 @@ const pageTitles: Record<string, string> = {
   "/settings": "settings",
 };
 
+// Os nomes das abas do ateliê já existem nas mensagens do menu lateral.
+const atelieTitles: Record<string, string> = {
+  "/atelie/encomendas": "orders",
+  "/atelie/agenda": "schedule",
+  "/atelie/tarefas": "tasks",
+  "/atelie/custos": "costs",
+  "/atelie/estoque": "stock",
+  "/atelie/fornecedores": "suppliers",
+  "/atelie/financeiro": "cash",
+};
+
 function getPageTitleKey(pathname: string): string {
   if (pageTitles[pathname]) return pageTitles[pathname];
   const match = Object.entries(pageTitles).find(([path]) =>
@@ -49,7 +60,9 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
-  const titleKey = getPageTitleKey(pathname);
+  const tMenu = useTranslations("Sidebar");
+  const atelieKey = atelieTitles[pathname];
+  const title = atelieKey ? tMenu(atelieKey) : t(getPageTitleKey(pathname));
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -69,7 +82,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          {title}
         </h1>
       </div>
 

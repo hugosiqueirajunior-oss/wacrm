@@ -243,3 +243,22 @@ html[data-theme="rose"] {
     @apply font-sans;
   }
 }
+/* Ateliê Hugo Almeida: menu azul-claro e item ativo marrom no modo claro. */
+html[data-mode="light"] {
+  --background: #f5f3ee;
+}
+html[data-mode="light"] .atelie-side,
+html[data-mode="light"] .atelie-tint {
+  background: #cfddf6;
+  border-color: #b9cbee;
+}
+html[data-mode="light"] .atelie-side nav a {
+  color: #4a3426;
+}
+html[data-mode="light"] .atelie-side nav a:hover {
+  background: #bccff1;
+}
+html[data-mode="light"] .atelie-side nav a[aria-current="page"] {
+  background: #4a3426;
+  color: #fff;
+}

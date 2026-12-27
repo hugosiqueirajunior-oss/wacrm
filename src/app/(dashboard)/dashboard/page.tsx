@@ -20,6 +20,7 @@ import {
 } from '@/lib/dashboard/overview'
 import { derivePresence } from '@/lib/presence'
 
+import { AteliePanel } from '@/components/atelie/panel'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { AttentionRow } from '@/components/dashboard/attention-row'
 import { CampaignsCard } from '@/components/dashboard/campaigns-card'
@@ -36,9 +37,12 @@ const REALTIME_DEBOUNCE_MS = 2_000
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={null}>
-      <DashboardPageInner />
-    </Suspense>
+    <div className="space-y-8">
+      <AteliePanel />
+      <Suspense fallback={null}>
+        <DashboardPageInner />
+      </Suspense>
+    </div>
   )
 }
 
