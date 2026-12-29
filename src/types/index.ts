@@ -97,10 +97,15 @@ export interface AccountInvitation {
   accepted_by_user_id: string | null;
 }
 
+export type Channel = 'whatsapp' | 'instagram';
+
 export interface Contact {
   id: string;
   user_id: string;
   account_id: string;
+  channel?: Channel;
+  instagram_user_id?: string | null;
+  instagram_username?: string | null;
   /** Empty string for a contact Meta only ever identified by BSUID —
    *  see `wa_user_id`. */
   phone: string;
@@ -174,7 +179,15 @@ export type ConversationStatus = 'open' | 'pending' | 'closed';
 export interface Conversation {
   id: string;
   user_id: string;
+  account_id?: string;
   contact_id: string;
+  channel?: Channel;
+  conversation_kind?: 'direct' | 'comment';
+  external_thread_id?: string | null;
+  instagram_media_id?: string | null;
+  instagram_comment_id?: string | null;
+  instagram_parent_comment_id?: string | null;
+  instagram_is_message_request?: boolean | null;
   status: ConversationStatus;
   assigned_agent_id?: string;
   last_message_text?: string;
@@ -238,6 +251,11 @@ export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed'
 export interface Message {
   id: string;
   conversation_id: string;
+  channel?: Channel;
+  instagram_media_id?: string | null;
+  instagram_comment_id?: string | null;
+  instagram_parent_comment_id?: string | null;
+  channel_metadata?: Record<string, unknown>;
   sender_type: SenderType;
   sender_id?: string;
   content_type: ContentType;
@@ -711,5 +729,22 @@ export interface QuickReply {
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
   created_at: string;
+  updated_at: string;
+}
+
+
+export interface InstagramConfig {
+  id: string;
+  account_id: string;
+  instagram_user_id: string;
+  username?: string | null;
+  name?: string | null;
+  profile_picture_url?: string | null;
+  token_expires_at?: string | null;
+  scopes: string[];
+  status: 'connected' | 'disconnected' | 'error';
+  subscribed_at?: string | null;
+  last_error?: string | null;
+  connected_at: string;
   updated_at: string;
 }
