@@ -111,6 +111,9 @@ interface MediaDraft {
 
 interface MessageComposerProps {
   conversationId: string;
+  channel?: "whatsapp" | "instagram";
+  instagramReplyMode?: "comment" | "private_reply";
+  onInstagramReplyModeChange?: (mode: "comment" | "private_reply") => void;
   sessionExpired: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
@@ -133,6 +136,9 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
   conversationId,
+  channel = "whatsapp",
+  instagramReplyMode,
+  onInstagramReplyModeChange,
   sessionExpired,
   onSend,
   onSendMedia,
@@ -563,7 +569,7 @@ export function MessageComposer({
           />
         </div>
       )}
-      {sessionExpired && (
+      {sessionExpired && channel !== "instagram" && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
             {t("sessionExpiredHint")}
@@ -651,7 +657,14 @@ export function MessageComposer({
               below the textarea (basis-full + order-2) so the input gets
               the full width; on sm+ it sits inline before the textarea. */}
           <div className="order-2 flex basis-full items-end gap-2 sm:order-1 sm:basis-auto">
+          {channel === "instagram" && instagramReplyMode && onInstagramReplyModeChange && (
+            <div className="flex shrink-0 overflow-hidden rounded-lg border border-border text-[11px]">
+              <button type="button" onClick={() => onInstagramReplyModeChange("comment")} className={cn("px-2 py-2", instagramReplyMode === "comment" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>Comentário</button>
+              <button type="button" onClick={() => onInstagramReplyModeChange("private_reply")} className={cn("px-2 py-2", instagramReplyMode === "private_reply" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>Direct</button>
+            </div>
+          )}
           {/* Attach menu — photo / video / document / voice. */}
+          {channel !== "instagram" && (
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={inputsDisabled || busy}
@@ -689,6 +702,7 @@ export function MessageComposer({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
 
           {/* + menu — interactive messages + quick replies. Gated on the
               24h window like free-form text (interactive requires it). */}
@@ -707,10 +721,12 @@ export function MessageComposer({
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
-              <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
-                <MessageSquareDashed className="mr-2 h-4 w-4" />
-                {t("interactiveMessage")}
-              </DropdownMenuItem>
+              {channel !== "instagram" && (
+                <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
+                  <MessageSquareDashed className="mr-2 h-4 w-4" />
+                  {t("interactiveMessage")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setQuickReplyOpen(true)}>
                 <Zap className="mr-2 h-4 w-4" />
                 {t("quickReplies")}
@@ -718,6 +734,7 @@ export function MessageComposer({
             </DropdownMenuContent>
           </DropdownMenu>
 
+          {channel !== "instagram" && (
           <GatedButton
             variant="ghost"
             size="sm"
@@ -729,6 +746,7 @@ export function MessageComposer({
           >
             <LayoutTemplate className="h-4 w-4" />
           </GatedButton>
+          )}
 
           <GatedButton
             variant="ghost"
@@ -757,8 +775,12 @@ export function MessageComposer({
               readOnly
                 ? t("readOnlyPlaceholder")
                 : sessionExpired
-                  ? t("sessionExpiredPlaceholder")
-                  : t("typeMessagePlaceholder")
+                  ? channel === "instagram"
+                    ? "Janela de resposta fechada"
+                    : t("sessionExpiredPlaceholder")
+                  : channel === "instagram"
+                    ? "Responder no Instagram…"
+                    : t("typeMessagePlaceholder")
             }
             disabled={sessionExpired || readOnly}
             rows={1}

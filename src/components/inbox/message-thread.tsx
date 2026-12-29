@@ -259,6 +259,7 @@ export function MessageThread({
     }, 700);
   }, [isRefreshing, onRefresh]);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
+  const [instagramReplyMode, setInstagramReplyMode] = useState<"comment" | "private_reply">("comment");
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
   // thread (issue #373). Paired with the conversation it belongs to and read
@@ -304,20 +305,26 @@ export function MessageThread({
     if (!lastCustomerMsg) return { expired: true, remaining: tTimer("noCustomerMessages") };
 
     const hoursSince = differenceInHours(new Date(), new Date(lastCustomerMsg.created_at));
-    const expired = hoursSince >= 24;
+    const windowHours =
+      conversation?.channel === "instagram" && conversation.conversation_kind === "comment"
+        ? instagramReplyMode === "private_reply"
+          ? 24 * 7
+          : Number.POSITIVE_INFINITY
+        : 24;
+    const expired = hoursSince >= windowHours;
 
     if (expired) {
       return { expired: true, remaining: tTimer("expired") };
     }
 
-    const hoursLeft = 24 - hoursSince;
+    const hoursLeft = Math.min(windowHours, 24 * 7) - hoursSince;
     const remaining =
       hoursLeft >= 1
         ? tTimer("xhRemaining", { hours: Math.floor(hoursLeft) })
         : tTimer("xmRemaining", { minutes: Math.floor(hoursLeft * 60) });
 
     return { expired, remaining };
-  }, [messages, tTimer]);
+  }, [messages, tTimer, conversation?.channel, conversation?.conversation_kind, instagramReplyMode]);
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -584,6 +591,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        channel: conversation.channel ?? "whatsapp",
         content_type: "text",
         content_text: text,
         status: "sending",
@@ -594,15 +602,27 @@ export function MessageThread({
       setReplyTo(null);
 
       try {
-        const res = await fetch("/api/whatsapp/send", {
+        const isInstagram = conversation.channel === "instagram";
+        const res = await fetch(isInstagram ? "/api/instagram/send" : "/api/whatsapp/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            conversation_id: conversation.id,
-            message_type: "text",
-            content_text: text,
-            reply_to_message_id: replyToId,
-          }),
+          body: JSON.stringify(
+            isInstagram
+              ? {
+                  conversation_id: conversation.id,
+                  content_text: text,
+                  reply_mode:
+                    conversation.conversation_kind === "comment"
+                      ? instagramReplyMode
+                      : "direct",
+                }
+              : {
+                  conversation_id: conversation.id,
+                  message_type: "text",
+                  content_text: text,
+                  reply_to_message_id: replyToId,
+                },
+          ),
         });
 
         const payload = await res.json().catch(() => ({}));
@@ -627,7 +647,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, t, instagramReplyMode]
   );
 
   const handleSendMedia = useCallback(
@@ -1032,7 +1052,11 @@ export function MessageThread({
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
             <p className="truncate text-xs text-muted-foreground">
-              {contactHandle(contact)}
+              {conversation.channel === "instagram"
+                ? contact.instagram_username
+                  ? `@${contact.instagram_username} · Instagram${conversation.conversation_kind === "comment" ? " · comentário" : ""}`
+                  : "Instagram"
+                : contactHandle(contact)}
             </p>
           </div>
           {/* Session timer badge — hidden on the narrowest phones so
@@ -1282,6 +1306,7 @@ export function MessageThread({
       {/* AI auto-reply banner — take over an active bot, or resume it
           after a handoff. Renders nothing unless the account has
           auto-reply configured. */}
+      {conversation.channel !== "instagram" && (
       <AiThreadBanner
         conversationId={conversation.id}
         disabled={conversation.ai_autoreply_disabled ?? false}
@@ -1294,10 +1319,18 @@ export function MessageThread({
           }
         }}
       />
+      )}
 
       {/* Composer */}
       <MessageComposer
         conversationId={conversation.id}
+        channel={conversation.channel ?? "whatsapp"}
+        instagramReplyMode={
+          conversation.channel === "instagram" && conversation.conversation_kind === "comment"
+            ? instagramReplyMode
+            : undefined
+        }
+        onInstagramReplyModeChange={setInstagramReplyMode}
         sessionExpired={sessionInfo.expired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
@@ -1307,11 +1340,13 @@ export function MessageThread({
         onClearReply={() => setReplyTo(null)}
       />
 
+      {conversation.channel !== "instagram" && (
       <TemplatePicker
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}
       />
+      )}
 
       {/* Full-size viewer for the thread's images/videos. Renders nothing
           until a bubble opens it. */}
