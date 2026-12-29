@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await supabase
       .from('conversations')
-      .select('id')
+      .select('id, channel, conversation_kind, instagram_media_id, instagram_comment_id')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr) {
@@ -101,8 +101,16 @@ export async function POST(request: Request) {
       latestUserMessage(messages),
     )
 
+    const channelNote =
+      conversation.channel === 'instagram'
+        ? conversation.conversation_kind === 'comment'
+          ? 'Contexto do canal: comentário público do Instagram. Escreva uma sugestão adequada para responder ao comentário ou, se o agente escolher, ao direct. Não envie nada; apenas sugira o texto.'
+          : 'Contexto do canal: direct do Instagram. Não envie nada; apenas sugira o texto para aprovação.'
+        : 'Contexto do canal: WhatsApp. Não envie nada; apenas sugira o texto para aprovação.'
     const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
+      userPrompt: `${config.systemPrompt}
+
+${channelNote}`,
       mode: 'draft',
       knowledge,
     })
