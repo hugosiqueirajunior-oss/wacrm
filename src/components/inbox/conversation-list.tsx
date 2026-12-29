@@ -89,6 +89,11 @@ export function ConversationList({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "instagram">("all");
+  // Sub-abas de etapa (pedido do Hugo, 2026-12-29): separação feita
+  // depois via etiquetas do contato ("início da venda", "meio da
+  // venda", "elogios"). Sem etiqueta correspondente, a conversa só
+  // aparece em "Todas". Elogios também inclui comentários do Instagram.
+  const [stageFilter, setStageFilter] = useState<"all" | "inicio" | "meio" | "elogios">("all");
 
   // Keep the latest callback in a ref so the fetch effect below can
   // have a stable, empty-dep identity. Previously the fetch useCallback
@@ -180,6 +185,16 @@ export function ConversationList({
     if (channelFilter !== "all") {
       result = result.filter((c) => (c.channel ?? "whatsapp") === channelFilter);
     }
+    if (stageFilter !== "all") {
+      const needle = stageFilter === "inicio" ? "inicio" : stageFilter === "meio" ? "meio" : "elogio";
+      result = result.filter((c) => {
+        const tagNames = (c.contact?.tags ?? []).map((tg) =>
+          tg.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+        );
+        if (tagNames.some((n) => n.includes(needle))) return true;
+        return stageFilter === "elogios" && c.channel === "instagram" && c.conversation_kind === "comment";
+      });
+    }
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -203,7 +218,7 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany, channelFilter]);
+  }, [conversations, filter, now, search, selectedTagIds, selectedCompany, channelFilter, stageFilter]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -239,6 +254,26 @@ export function ConversationList({
     // the single pane showing; fixed 320px on desktop where it shares the
     // row with the thread + contact sidebar.
     <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
+      <div className="border-b border-border px-3 pt-3">
+        <div className="flex gap-1" role="tablist" aria-label="Canal">
+          {([["all", "Todos"], ["instagram", "Instagram"], ["whatsapp", "WhatsApp"]] as const).map(([value, label]) => (
+            <button key={value} role="tab" aria-selected={channelFilter === value}
+              onClick={() => setChannelFilter(value)}
+              className={cn("rounded-t-md px-3 py-1.5 text-sm font-medium", channelFilter === value ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1 pb-2 pt-1" role="tablist" aria-label="Etapa">
+          {([["all", "Todas"], ["inicio", "Início da venda"], ["meio", "Meio da venda"], ["elogios", "Elogios"]] as const).map(([value, label]) => (
+            <button key={value} role="tab" aria-selected={stageFilter === value}
+              onClick={() => setStageFilter(value)}
+              className={cn("rounded-full px-2.5 py-1 text-xs", stageFilter === value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       {/* Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
         <div className="flex items-center gap-2">
@@ -294,27 +329,6 @@ export function ConversationList({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-              {channelFilter === "all" ? "Todos os canais" : channelFilter === "instagram" ? "Instagram" : "WhatsApp"}
-              <ChevronDown className="h-3 w-3" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="border-border bg-popover">
-              {([
-                ["all", "Todos os canais"],
-                ["whatsapp", "WhatsApp"],
-                ["instagram", "Instagram"],
-              ] as const).map(([value, label]) => (
-                <DropdownMenuItem
-                  key={value}
-                  onClick={() => setChannelFilter(value)}
-                  className={cn("text-sm", channelFilter === value ? "text-primary" : "text-popover-foreground")}
-                >
-                  {label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
 
           {tags.length > 0 && (
             <DropdownMenu>
