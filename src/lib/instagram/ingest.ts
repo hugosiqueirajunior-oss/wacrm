@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { InstagramEvent } from './core'
+import { instagramEnv, type InstagramEvent } from './core'
+import { fetchInstagramUserProfile } from './api'
+import { decrypt } from '@/lib/whatsapp/encryption'
 
 export interface InstagramConfigRow {
   id: string
@@ -11,11 +13,28 @@ export interface InstagramConfigRow {
   status: string
 }
 
+interface SenderProfile { name: string | null; username: string | null; profilePictureUrl: string | null }
+
+async function resolveProfile(
+  config: InstagramConfigRow,
+  instagramUserId: string,
+  username: string | null,
+): Promise<SenderProfile> {
+  const env = instagramEnv()
+  if (env) {
+    try {
+      const profile = await fetchInstagramUserProfile(env, decrypt(config.access_token), instagramUserId)
+      if (profile.name || profile.username) return profile
+    } catch { /* fall through to webhook username */ }
+  }
+  return { name: username, username, profilePictureUrl: null }
+}
+
 async function ensureContact(
   db: SupabaseClient,
   config: InstagramConfigRow,
   instagramUserId: string,
-  username: string | null,
+  profile: SenderProfile,
 ) {
   const { data: existing, error: findErr } = await db
     .from('contacts')
@@ -25,11 +44,12 @@ async function ensureContact(
     .maybeSingle()
   if (findErr) throw findErr
   if (existing) {
-    if (username) {
-      await db
-        .from('contacts')
-        .update({ instagram_username: username, name: username })
-        .eq('id', existing.id)
+    const patch: Record<string, string> = {}
+    if (profile.username) patch.instagram_username = profile.username
+    if (profile.name) patch.name = profile.name
+    if (profile.profilePictureUrl) patch.avatar_url = profile.profilePictureUrl
+    if (Object.keys(patch).length) {
+      await db.from('contacts').update(patch).eq('id', existing.id)
     }
     return existing.id as string
   }
@@ -40,9 +60,10 @@ async function ensureContact(
       account_id: config.account_id,
       channel: 'instagram',
       phone: '',
-      name: username,
+      name: profile.name ?? profile.username,
       instagram_user_id: instagramUserId,
-      instagram_username: username,
+      instagram_username: profile.username,
+      avatar_url: profile.profilePictureUrl,
     })
     .select('id')
     .single()
@@ -65,8 +86,11 @@ async function ensureConversation(
   config: InstagramConfigRow,
   contactId: string,
   event: InstagramEvent,
+  customerId: string,
 ) {
-  const externalThreadId = event.kind === 'message' ? event.senderId : event.commentId
+  // Echoes (our own sent DMs) must land in the customer's thread, not a
+  // duplicate thread keyed by our own account id.
+  const externalThreadId = event.kind === 'message' ? customerId : event.commentId
   const { data: existing, error: findErr } = await db
     .from('conversations')
     .select('id, unread_count, status')
@@ -118,12 +142,17 @@ export async function ingestInstagramEvent(
   config: InstagramConfigRow,
   event: InstagramEvent,
 ): Promise<{ inserted: boolean; conversationId: string }> {
-  const isOwnComment = event.kind === 'comment' && event.senderId === config.instagram_user_id
+  const isOwn = event.senderId === config.instagram_user_id || (event.kind === 'comment' && !!config.username && event.username === config.username)
+  // Our own comments/replies never become inbox conversations.
+  if (event.kind === 'comment' && isOwn) return { inserted: false, conversationId: '' }
+  if (event.kind === 'message' && isOwn && !event.isEcho) return { inserted: false, conversationId: '' }
   const customerId =
     event.kind === 'message' && event.isEcho ? event.recipientId : event.senderId
+  if (customerId === config.instagram_user_id) return { inserted: false, conversationId: '' }
   const username = event.kind === 'comment' ? event.username : null
-  const contactId = await ensureContact(db, config, customerId, username)
-  const conversation = await ensureConversation(db, config, contactId, event)
+  const profile = await resolveProfile(config, customerId, username)
+  const contactId = await ensureContact(db, config, customerId, profile)
+  const conversation = await ensureConversation(db, config, contactId, event, customerId)
   const externalMessageId = event.kind === 'message' ? event.messageId : event.commentId
   const senderType = event.kind === 'message' && event.isEcho ? 'agent' : 'customer'
 
@@ -162,7 +191,7 @@ export async function ingestInstagramEvent(
       last_message_text: event.text.slice(0, 500),
       last_message_at: event.timestamp,
       unread_count:
-        senderType === 'customer' && !isOwnComment
+        senderType === 'customer'
           ? (conversation.unread_count ?? 0) + 1
           : conversation.unread_count ?? 0,
       updated_at: new Date().toISOString(),

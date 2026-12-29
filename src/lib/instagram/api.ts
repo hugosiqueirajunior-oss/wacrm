@@ -239,3 +239,22 @@ export async function instagramGraphPost(
     }),
   )
 }
+
+/** Profile of a person who messaged the account (IGSID), for inbox names. */
+export async function fetchInstagramUserProfile(
+  env: InstagramEnv,
+  accessToken: string,
+  igsid: string,
+): Promise<{ name: string | null; username: string | null; profilePictureUrl: string | null }> {
+  const data = await graphGet(
+    accessToken,
+    `/${encodeURIComponent(igsid)}`,
+    { fields: 'name,username,profile_pic' },
+    env.appSecret,
+  )
+  return {
+    name: typeof data.name === 'string' ? data.name : null,
+    username: typeof data.username === 'string' ? data.username : null,
+    profilePictureUrl: typeof data.profile_pic === 'string' ? data.profile_pic : null,
+  }
+}
